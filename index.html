@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>オセロ道場</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700;900&family=Space+Mono:wght@400;700&display=swap');
+
+  :root {
+    --green: #1a5c2a;
+    --green-light: #2a7a3a;
+    --green-dark: #0d3318;
+    --gold: #c8a84b;
+    --gold-light: #e8c86b;
+    --black-bg: #0a1a0e;
+    --white: #f5f0e8;
+    --grade-s: #4cff8a;
+    --grade-a: #a8e063;
+    --grade-b: #f0d060;
+    --grade-c: #f09040;
+    --grade-d: #f04040;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--black-bg);
+    background-image:
+      radial-gradient(ellipse at 15% 15%, rgba(26,92,42,0.45) 0%, transparent 55%),
+      radial-gradient(ellipse at 85% 85%, rgba(13,51,24,0.6) 0%, transparent 55%);
+    min-height: 100vh;
+    font-family: 'Noto Serif JP', serif;
+    color: var(--white);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 14px 10px;
+    gap: 12px;
+  }
+
+  h1 {
+    font-size: 1.8rem;
+    font-weight: 900;
+    letter-spacing: 0.2em;
+    color: var(--gold);
+    text-shadow: 0 0 24px rgba(200,168,75,0.5);
+  }
+
+  .subtitle {
+    font-size: 0.65rem;
+    color: rgba(200,168,75,0.55);
+    letter-spacing: 0.3em;
+    font-family: 'Space Mono', monospace;
+    margin-top: 2px;
+  }
+
+  /* ===== メインレイアウト ===== */
+  .main {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    max-width: 880px;
+  }
+
+  /* ===== ボード ===== */
+  .board-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+
+  #board {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 2px;
+    background: var(--green-dark);
+    padding: 7px;
+    border-radius: 8px;
+    border: 2px solid var(--gold);
+    box-shadow: 0 0 36px rgba(200,168,75,0.18), inset 0 0 18px rgba(0,0,0,0.5);
+    width: min(380px, 90vw);
+    height: min(380px, 90vw);
+  }
+
+  .cell {
+    background: var(--green);
+    border-radius: 3px;
+    position: relative;
+    cursor: default;
+    display: flex; align-items: center; justify-content: center;
+    aspect-ratio: 1;
+    transition: background 0.12s;
+  }
+  .cell.clickable { cursor: pointer; }
+  .cell.clickable:hover { background: var(--green-light); }
+
+  .stone {
+    width: 78%; height: 78%;
+    border-radius: 50%;
+    position: absolute;
+    transition: transform 0.18s;
+  }
+  .stone.black { background: radial-gradient(circle at 35% 35%, #555, #000); box-shadow: 2px 2px 5px rgba(0,0,0,0.8); }
+  .stone.white { background: radial-gradient(circle at 35% 35%, #fff, #ccc); box-shadow: 2px 2px 5px rgba(0,0,0,0.4); }
+
+  /* 最後に打った石マーカー */
+  .last-mark {
+    width: 28%; height: 28%;
+    border-radius: 50%;
+    background: rgba(255,80,80,0.75);
+    position: absolute;
+    pointer-events: none;
+  }
+
+  /* ヒントバッジ */
+  .hint {
+    position: absolute;
+    width: 68%; height: 68%;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(8px, 1.7vw, 12px);
+    font-weight: 700;
+    color: #000;
+    border: 1.5px solid rgba(0,0,0,0.25);
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  /* スコアバー */
+  .score-bar {
+    display: flex; align-items: center; gap: 18px;
+    font-size: 0.85rem;
+  }
+  .score-item { display: flex; align-items: center; gap: 7px; }
+  .sdot { width: 18px; height: 18px; border-radius: 50%; }
+  .sdot.black { background:#111; border:2px solid #555; }
+  .sdot.white { background:#eee; border:2px solid #aaa; }
+  .snum { font-size:1.3rem; font-weight:700; font-family:'Space Mono',monospace; color:var(--gold); }
+  .turn-ind { font-size:0.75rem; color:rgba(200,168,75,0.8); letter-spacing:0.08em; text-align:center; min-height:18px; }
+  #result-msg { font-size:1rem; font-weight:700; color:var(--gold-light); text-align:center; min-height:22px; }
+
+  /* ===== サイドパネル ===== */
+  .side { display:flex; flex-direction:column; gap:12px; width:230px; min-width:200px; }
+
+  .box {
+    background: rgba(26,92,42,0.28);
+    border: 1px solid rgba(200,168,75,0.28);
+    border-radius: 8px;
+    padding: 12px;
+  }
+
+  .box-title {
+    font-size: 0.6rem;
+    letter-spacing: 0.3em;
+    color: var(--gold);
+    font-family: 'Space Mono', monospace;
+    border-bottom: 1px solid rgba(200,168,75,0.18);
+    padding-bottom: 6px;
+    margin-bottom: 10px;
+  }
+
+  /* ===== 評価表示 ===== */
+  #eval-box { min-height: 110px; }
+
+  .eval-grade {
+    font-size: 2.4rem;
+    font-weight: 900;
+    font-family: 'Space Mono', monospace;
+    text-align: center;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .eval-comment {
+    font-size: 0.78rem;
+    line-height: 1.7;
+    color: rgba(245,240,232,0.85);
+  }
+
+  .hl { font-weight:700; }
+  .hl-good { color: var(--grade-s); }
+  .hl-bad  { color: var(--grade-d); }
+  .hl-mid  { color: var(--grade-b); }
+  .hl-gold { color: var(--gold-light); }
+
+  /* ===== 棋譜 ===== */
+  #history-list {
+    max-height: 180px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(200,168,75,0.3) transparent;
+  }
+
+  .hist-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.15s;
+    font-size: 0.73rem;
+  }
+  .hist-item:hover { background: rgba(200,168,75,0.12); }
+  .hist-item.current { background: rgba(200,168,75,0.2); }
+
+  .hist-grade {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    width: 20px;
+    text-align: center;
+  }
+
+  .hist-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ===== ボタン ===== */
+  .btn {
+    background: var(--green-dark);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    padding: 7px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-family: 'Noto Serif JP', serif;
+    font-size: 0.8rem;
+    transition: all 0.18s;
+    width: 100%;
+    text-align: center;
+  }
+  .btn:hover { background: var(--gold); color: #111; }
+  .btn:disabled { opacity:0.4; cursor:default; }
+
+  .btn-row { display:flex; gap:6px; }
+  .btn-row .btn { flex:1; font-size:0.72rem; padding:6px 4px; }
+
+  .mode-row { display:flex; gap:5px; margin-bottom:8px; }
+  .mbtn {
+    flex:1; padding:5px; border-radius:4px;
+    border:1px solid rgba(200,168,75,0.35);
+    background:transparent; color:rgba(200,168,75,0.65);
+    font-size:0.68rem; cursor:pointer;
+    font-family:'Noto Serif JP',serif; transition:all 0.18s; text-align:center;
+  }
+  .mbtn.active { background:rgba(200,168,75,0.22); color:var(--gold); border-color:var(--gold); }
+
+  .thinking { font-size:0.72rem; color:rgba(200,168,75,0.55); font-family:'Space Mono',monospace; animation:blink 1s infinite; }
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+
+  @media(max-width:620px){
+    .side{width:100%;flex-direction:row;flex-wrap:wrap;}
+    .box{flex:1;min-width:170px;}
+    #history-list{max-height:120px;}
+  }
+</style>
+</head>
+<body>
+
+<h1>オセロ道場</h1>
+<p class="subtitle">OTHELLO TRAINER — 感想戦で強くなる</p>
+
+<div class="main">
+
+  <!-- ボード -->
+  <div class="board-wrap">
+    <div class="score-bar">
+      <div class="score-item">
+        <div class="sdot black"></div>
+        <span class="snum" id="bc">2</span>
+        <span style="font-size:.72rem;opacity:.7">黒</span>
+      </div>
+      <div style="font-size:1.3rem;opacity:.35">|</div>
+      <div class="score-item">
+        <div class="sdot white"></div>
+        <span class="snum" id="wc">2</span>
+        <span style="font-size:.72rem;opacity:.7">白</span>
+      </div>
+    </div>
+    <div id="board"></div>
+    <div class="turn-ind" id="turn-ind">黒の番</div>
+    <div id="result-msg"></div>
+  </div>
+
+  <!-- サイドパネル -->
+  <div class="side">
+
+    <!-- モード＆リセット -->
+    <div class="box">
+      <div class="box-title">GAME MODE</div>
+      <div class="mode-row">
+        <button class="mbtn active" id="m-ai" onclick="setMode('ai')">AI対戦</button>
+        <button class="mbtn" id="m-2p" onclick="setMode('2p')">二人対戦</button>
+      </div>
+      <div class="mode-row">
+        <button class="mbtn active" id="lv-easy" onclick="setLv('easy')">易</button>
+        <button class="mbtn" id="lv-mid"  onclick="setLv('mid')">中</button>
+        <button class="mbtn" id="lv-hard" onclick="setLv('hard')">強</button>
+      </div>
+      <button class="btn" onclick="resetGame()">新しいゲーム</button>
+      <div id="ai-msg" style="min-height:16px;margin-top:6px;text-align:center"></div>
+    </div>
+
+    <!-- 手の評価 -->
+    <div class="box" id="eval-box">
+      <div class="box-title">COACH — 手の評価</div>
+      <div id="eval-content" style="color:rgba(245,240,232,0.5);font-size:0.78rem">
+        手を打つと評価が出るよ
+      </div>
+    </div>
+
+    <!-- 棋譜 & 打ち直し -->
+    <div class="box">
+      <div class="box-title">棋譜 — タップで巻き戻し</div>
+      <div id="history-list"></div>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn" id="btn-prev" onclick="goHistory(-1)">◀ 1手前</button>
+        <button class="btn" id="btn-next" onclick="goHistory(1)">次手 ▶</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ===== 定数 =====
+const EMPTY=0,BLACK=1,WHITE=2;
+const DIRS=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const COL='abcdefgh';
+
+// ===== 状態 =====
+let history=[]; // {board, turn, move, eval}[]
+let historyIdx=0;
+let board, currentTurn, gameOver;
+let gameMode='ai', aiLevel='mid';
+
+// ===== ユーティリティ =====
+function copyBoard(b){return b.map(r=>[...r]);}
+function isCorner(r,c){return(r===0||r===7)&&(c===0||c===7);}
+function isDanger(r,c){
+  return [[0,1],[1,0],[1,1],[0,6],[1,6],[1,7],[6,0],[6,1],[7,1],[6,7],[7,6],[6,6]]
+    .some(([a,b])=>a===r&&b===c);
+}
+
+function getFlips(b,r,c,player){
+  const opp=player===BLACK?WHITE:BLACK;
+  let flips=[];
+  for(const[dr,dc]of DIRS){
+    let nr=r+dr,nc=c+dc,tmp=[];
+    while(nr>=0&&nr<8&&nc>=0&&nc<8&&b[nr][nc]===opp){tmp.push([nr,nc]);nr+=dr;nc+=dc;}
+    if(tmp.length&&nr>=0&&nr<8&&nc>=0&&nc<8&&b[nr][nc]===player)flips=flips.concat(tmp);
+  }
+  return flips;
+}
+function isValid(b,r,c,player){return b[r][c]===EMPTY&&getFlips(b,r,c,player).length>0;}
+function getValidMoves(b,player){
+  const m=[];
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(isValid(b,r,c,player))m.push([r,c]);
+  return m;
+}
+function applyMove(b,r,c,player){
+  const fl=getFlips(b,r,c,player);
+  b[r][c]=player; for(const[fr,fc]of fl)b[fr][fc]=player;
+}
+
+// ===== 開放度 =====
+function calcOpenness(b,r,c,player){
+  const tmp=copyBoard(b);
+  const fl=getFlips(tmp,r,c,player);
+  tmp[r][c]=player; for(const[fr,fc]of fl)tmp[fr][fc]=player;
+  let open=0; const seen=new Set();
+  for(const[sr,sc]of[[r,c],...fl]){
+    for(const[dr,dc]of DIRS){
+      const nr=sr+dr,nc=sc+dc;
+      if(nr>=0&&nr<8&&nc>=0&&nc<8&&tmp[nr][nc]===EMPTY){
+        const k=nr*8+nc; if(!seen.has(k)){seen.add(k);open++;}
+      }
+    }
+  }
+  return open;
+}
+
+// ===== 手の評価 =====
+function evalMove(b,r,c,player){
+  const moves=getValidMoves(b,player);
+  const opennesses=moves.map(([vr,vc])=>({r:vr,c:vc,o:calcOpenness(b,vr,vc,player)}));
+  const myOpen=calcOpenness(b,r,c,player);
+  const minO=Math.min(...opennesses.map(x=>x.o));
+  const maxO=Math.max(...opennesses.map(x=>x.o));
+  const range=maxO-minO||1;
+  const rank=(myOpen-minO)/range; // 0=最良 1=最悪
+
+  // 最良手リスト（自分が打った手以外）
+  const bestCandidates=opennesses
+    .filter(x=>x.o===minO&&!(x.r===r&&x.c===c))
+    .map(x=>`<span class="hl hl-gold">${COL[x.c]}${x.r+1}</span>`);
+  const bestIsSelf=opennesses.filter(x=>x.o===minO).some(x=>x.r===r&&x.c===c);
+
+  // 最良手の説明ライン
+  function bestLine(){
+    if(bestIsSelf) return `あなたが打った <span class="hl hl-gold">${COL[c]}${r+1}</span> が最良手のひとつ（開放度 ${minO}）。`;
+    if(bestCandidates.length===1)
+      return `最良手は ${bestCandidates[0]}（開放度 ${minO}）。`;
+    if(bestCandidates.length<=3)
+      return `最良手の候補は ${bestCandidates.join('・')}（開放度 ${minO}）。`;
+    return `開放度 ${minO} の最良手が ${bestCandidates.length} か所あったよ。`;
+  }
+
+  // 自分の手の説明ライン
+  function myLine(){
+    const diff=myOpen-minO;
+    if(diff===0) return `あなたの手 ${COL[c]}${r+1} の開放度は <span class="hl hl-good">${myOpen}</span> で最良。`;
+    return `あなたの手 <span class="hl hl-gold">${COL[c]}${r+1}</span> の開放度は <span class="hl hl-gold">${myOpen}</span>（最良より +${diff}）。`;
+  }
+
+  let grade,color,comment;
+
+  if(isCorner(r,c)){
+    grade='S'; color='var(--grade-s)';
+    comment=`<span class="hl hl-good">コーナー獲得！</span> 完璧な手。隅は絶対安定石で最優先の場所。開放度の計算を超えた価値がある。`;
+  } else if(isDanger(r,c)){
+    grade='D'; color='var(--grade-d)';
+    comment=`<span class="hl hl-bad">危険な位置！</span> 隅の隣マスは相手にコーナーを渡しやすい。${myLine()} ${bestLine()}`;
+  } else if(rank<=0.2){
+    grade='A'; color='var(--grade-a)';
+    comment=`<span class="hl hl-good">良い手！</span> ${myLine()} 相手の選択肢を上手く絞れてる。${bestIsSelf?'':''+bestLine()}`;
+  } else if(rank<=0.5){
+    grade='B'; color='var(--grade-b)';
+    comment=`<span class="hl hl-mid">まずまず。</span> ${myLine()} ${bestLine()} 次はもう一声。`;
+  } else if(rank<=0.75){
+    grade='C'; color='var(--grade-c)';
+    comment=`<span class="hl hl-mid">惜しい。</span> ${myLine()} ${bestLine()} 差は ${myOpen-minO} で、相手にそれだけ余分な選択肢を与えた。`;
+  } else {
+    grade='D'; color='var(--grade-d)';
+    comment=`<span class="hl hl-bad">要改善。</span> ${myLine()} ${bestLine()} 開放度の差 ${myOpen-minO} は大きい。巻き戻して打ち直してみよう。`;
+  }
+
+  return {grade,color,comment,open:myOpen,minOpen:minO};
+}
+
+// ===== AI =====
+function aiScore(b,r,c){
+  let s=0;
+  if(isCorner(r,c))s+=1000;
+  else if(isDanger(r,c))s-=500;
+  s-=calcOpenness(b,r,c,WHITE)*12;
+  s+=getFlips(b,r,c,WHITE).length*3;
+  const tmp=copyBoard(b); applyMove(tmp,r,c,WHITE);
+  s-=getValidMoves(tmp,BLACK).length*6;
+  return s;
+}
+
+function minimax(b,player,depth,alpha,beta,isMax){
+  const opp=player===BLACK?WHITE:BLACK;
+  const moves=getValidMoves(b,player);
+  if(depth===0||moves.length===0){
+    let s=0; for(let r=0;r<8;r++)for(let c=0;c<8;c++){if(b[r][c]===WHITE)s++;else if(b[r][c]===BLACK)s--;}
+    return s;
+  }
+  if(isMax){
+    let best=-Infinity;
+    for(const[r,c]of moves){
+      const nb=copyBoard(b);applyMove(nb,r,c,player);
+      best=Math.max(best,minimax(nb,opp,depth-1,alpha,beta,false));
+      alpha=Math.max(alpha,best); if(beta<=alpha)break;
+    }
+    return best;
+  } else {
+    let best=Infinity;
+    for(const[r,c]of moves){
+      const nb=copyBoard(b);applyMove(nb,r,c,player);
+      best=Math.min(best,minimax(nb,opp,depth-1,alpha,beta,true));
+      beta=Math.min(beta,best); if(beta<=alpha)break;
+    }
+    return best;
+  }
+}
+
+function doAiBestMove(){
+  const moves=getValidMoves(board,WHITE);
+  if(!moves.length)return null;
+  if(aiLevel==='easy')return moves[Math.floor(Math.random()*moves.length)];
+  let scored=moves.map(([r,c])=>({r,c,s:aiScore(board,r,c)})).sort((a,b)=>b.s-a.s);
+  if(aiLevel==='mid'){
+    const top=scored.slice(0,Math.min(3,scored.length));
+    const p=top[Math.floor(Math.random()*top.length)];
+    return[p.r,p.c];
+  }
+  // hard: minimax depth3
+  let best=-Infinity,bm=moves[0];
+  for(const[r,c]of moves){
+    const nb=copyBoard(board);applyMove(nb,r,c,WHITE);
+    const s=minimax(nb,BLACK,2,-Infinity,Infinity,false);
+    if(s>best){best=s;bm=[r,c];}
+  }
+  return bm;
+}
+
+// ===== 棋譜管理 =====
+function saveSnapshot(move,evalResult){
+  // 現在地以降を捨てる（分岐）
+  history=history.slice(0,historyIdx+1);
+  history.push({board:copyBoard(board),turn:currentTurn,move,eval:evalResult});
+  historyIdx=history.length-1;
+}
+
+function loadSnapshot(idx){
+  if(idx<0||idx>=history.length)return;
+  historyIdx=idx;
+  const snap=history[idx];
+  board=copyBoard(snap.board);
+  currentTurn=snap.turn;
+  gameOver=false;
+  document.getElementById('result-msg').textContent='';
+  renderBoard();
+  updateTurnInd();
+  renderHistory();
+  if(snap.eval){
+    showEval(snap.eval);
+  } else {
+    document.getElementById('eval-content').innerHTML='<span style="opacity:.5">ここから打ち直せるよ</span>';
+  }
+}
+
+function goHistory(dir){
+  loadSnapshot(historyIdx+dir);
+}
+
+// ===== 描画 =====
+function renderBoard(){
+  const el=document.getElementById('board');
+  const snap=history[historyIdx];
+  const lastMove=snap?.move;
+  const validMoves=getValidMoves(board,currentTurn);
+
+  // 開放度
+  const openData=validMoves.map(([r,c])=>({r,c,o:calcOpenness(board,r,c,currentTurn)}));
+  const minO=openData.length?Math.min(...openData.map(x=>x.o)):0;
+  const maxO=openData.length?Math.max(...openData.map(x=>x.o)):0;
+
+  el.innerHTML='';
+  for(let r=0;r<8;r++){
+    for(let c=0;c<8;c++){
+      const cell=document.createElement('div');
+      cell.className='cell';
+
+      if(board[r][c]!==EMPTY){
+        const s=document.createElement('div');
+        s.className='stone '+(board[r][c]===BLACK?'black':'white');
+        cell.appendChild(s);
+        // 最後の手マーカー
+        if(lastMove&&lastMove[0]===r&&lastMove[1]===c){
+          const m=document.createElement('div');
+          m.className='last-mark';
+          cell.appendChild(m);
+        }
+      } else {
+        const vm=openData.find(x=>x.r===r&&x.c===c);
+        if(vm!==undefined){
+          cell.classList.add('clickable');
+          // 打てる場所は薄い丸だけ（ヒントなし）
+          const dot=document.createElement('div');
+          dot.style.cssText='width:28%;height:28%;border-radius:50%;background:rgba(200,168,75,0.25);position:absolute;pointer-events:none;';
+          cell.appendChild(dot);
+          cell.onclick=()=>handleClick(r,c);
+        }
+      }
+      el.appendChild(cell);
+    }
+  }
+
+  // スコア
+  let bc=0,wc=0;
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){if(board[r][c]===BLACK)bc++;else if(board[r][c]===WHITE)wc++;}
+  document.getElementById('bc').textContent=bc;
+  document.getElementById('wc').textContent=wc;
+
+  // 棋譜ボタン
+  document.getElementById('btn-prev').disabled=historyIdx<=0;
+  document.getElementById('btn-next').disabled=historyIdx>=history.length-1;
+}
+
+function showEval(ev){
+  document.getElementById('eval-content').innerHTML=
+    `<div class="eval-grade" style="color:${ev.color}">${ev.grade}</div>
+     <div class="eval-comment">${ev.comment}</div>`;
+}
+
+function renderHistory(){
+  const el=document.getElementById('history-list');
+  el.innerHTML='';
+  history.forEach((snap,i)=>{
+    if(i===0)return; // 初期盤面はスキップ
+    const item=document.createElement('div');
+    item.className='hist-item'+(i===historyIdx?' current':'');
+
+    const dot=document.createElement('div');
+    dot.className='hist-dot';
+    dot.style.background=snap.turn===WHITE?'#ccc':'#222';
+    dot.style.border='1.5px solid '+(snap.turn===WHITE?'#aaa':'#555');
+
+    const mv=snap.move;
+    const pos=mv?`${COL[mv[1]]}${mv[0]+1}`:'pass';
+    const playerLabel=snap.turn===WHITE?'黒':'白'; // turnは"打った後の手番"なので逆
+
+    const gradeEl=document.createElement('div');
+    gradeEl.className='hist-grade';
+    if(snap.eval){gradeEl.textContent=snap.eval.grade;gradeEl.style.color=gradeEl.textContent?gradeColor(snap.eval.grade):'';}
+
+    const label=document.createElement('span');
+    label.textContent=`${i}. ${playerLabel} ${pos}`;
+    label.style.flex='1';
+
+    item.appendChild(dot);
+    item.appendChild(label);
+    item.appendChild(gradeEl);
+    item.onclick=()=>loadSnapshot(i);
+    el.appendChild(item);
+  });
+  // 一番下にスクロール
+  el.scrollTop=el.scrollHeight;
+}
+
+function updateTurnInd(){
+  const el=document.getElementById('turn-ind');
+  if(gameOver)return;
+  if(gameMode==='ai'){
+    el.textContent=currentTurn===BLACK?'あなたの番（黒）':'AI思考中...';
+  } else {
+    el.textContent=currentTurn===BLACK?'黒の番':'白の番';
+  }
+}
+
+// ===== ゲームロジック =====
+function handleClick(r,c){
+  if(gameOver)return;
+  if(gameMode==='ai'&&currentTurn===WHITE)return;
+  if(!isValid(board,r,c,currentTurn))return;
+
+  const ev=evalMove(board,r,c,currentTurn);
+  applyMove(board,r,c,currentTurn);
+  const movingTurn=currentTurn;
+  nextTurn(movingTurn,[r,c],ev);
+}
+
+function nextTurn(movingTurn,move,ev){
+  const opp=movingTurn===BLACK?WHITE:BLACK;
+
+  // 履歴保存（turnは次の手番）
+  if(getValidMoves(board,opp).length>0){
+    currentTurn=opp;
+  } else if(getValidMoves(board,m
