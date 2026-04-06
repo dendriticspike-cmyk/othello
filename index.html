@@ -653,90 +653,169 @@ function handleClick(r,c){
 function nextTurn(movingTurn,move,ev){
   const opp=movingTurn===BLACK?WHITE:BLACK;
 
- // 履歴保存
-  saveSnapshot(move, ev);
-
-  if (getValidMoves(board, opp).length > 0) {
-    currentTurn = opp;
-  } else if (getValidMoves(board, movingTurn).length > 0) {
-    alert((opp === BLACK ? "黒" : "白") + "はパスです。");
-    currentTurn = movingTurn;
+  // 履歴保存（turnは次の手番）
+  if(getValidMoves(board,opp).length>0){
+    currentTurn=opp;
+  } else if(getValidMoves(board,movingTurn).length>0){
+    // パス：手番変わらず
   } else {
-    finishGame();
-    return;
+    // ゲーム終了
+    saveSnapshot(move,ev);
+    renderBoard(); renderHistory();
+    if(ev)showEval(ev);
+    endGame(); return;
   }
 
-  renderBoard();
-  updateTurnInd();
-  renderHistory();
-  if (ev) showEval(ev);
+  saveSnapshot(move,ev);
+  renderBoard(); updateTurnInd(); renderHistory();
+  if(ev)showEval(ev);
 
-  // AIのターン
-  if (gameMode === 'ai' && currentTurn === WHITE && !gameOver) {
-    setTimeout(aiRoutine, 600);
-  }
-}
-
-function aiRoutine() {
-  const move = doAiBestMove();
-  if (move) {
-    const [r, c] = move;
-    applyMove(board, r, c, WHITE);
-    nextTurn(WHITE, [r, c], null);
+  if(gameMode==='ai'&&currentTurn===WHITE&&!gameOver){
+    triggerAI();
   }
 }
 
-function finishGame() {
-  gameOver = true;
-  let bc = 0, wc = 0;
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      if (board[r][c] === BLACK) bc++; else if (board[r][c] === WHITE) wc++;
+function triggerAI(){
+  document.getElementById('ai-msg').innerHTML='<span class="thinking">thinking...</span>';
+  setTimeout(()=>{
+    document.getElementById('ai-msg').innerHTML='';
+    const mv=doAiBestMove();
+    if(!mv){
+      // AI pass
+      currentTurn=BLACK;
+      saveSnapshot(null,null);
+      renderBoard(); updateTurnInd(); renderHistory();
+      return;
     }
+    const[r,c]=mv;
+    applyMove(board,r,c,WHITE);
+    // AIの手は評価なし（白の手）
+    const aiSnap={board:copyBoard(board),turn:BLACK,move:[r,c],eval:null};
+    history=history.slice(0,historyIdx+1);
+    history.push(aiSnap);
+    historyIdx=history.length-1;
+    currentTurn=BLACK;
+    // AIの手説明
+    // AIの手はai-msgにだけ表示し、評価欄は上書きしない
+    document.getElementById('ai-msg').innerHTML=
+      `<span style="font-size:.72rem;color:rgba(200,168,75,.7)">AIが ${COL[c]}${r+1} に打ったよ</span>`;
+    renderBoard(); updateTurnInd(); renderHistory();
+
+    // ゲーム終了チェック
+    if(!getValidMoves(board,BLACK).length&&!getValidMoves(board,WHITE).length){endGame();}
+  },500);
+}
+
+function endGame(){
+  gameOver=true;
+  let bc=0,wc=0;
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){if(board[r][c]===BLACK)bc++;else if(board[r][c]===WHITE)wc++;}
+  let msg='';
+  if(bc>wc) msg=`🎉 黒の勝ち！ ${bc}対${wc}`;
+  else if(wc>bc) msg=`白の勝ち。${wc}対${bc}`;
+  else msg=`引き分け ${bc}対${wc}`;
+  document.getElementById('result-msg').textContent=msg;
+  document.getElementById('turn-ind').textContent='ゲーム終了';
+  showFinalReport();
+}
+
+function gradeColor(g){
+  return{S:'var(--grade-s)',A:'var(--grade-a)',B:'var(--grade-b)',C:'var(--grade-c)',D:'var(--grade-d)'}[g]||'#aaa';
+}
+
+function showFinalReport(){
+  const evaluated=history.filter(s=>s.eval!=null);
+  if(evaluated.length===0) return;
+
+  const gradeScore={S:4,A:3,B:2,C:1,D:0};
+  const gradeLabel=['D','C','B','A','S'];
+  const total=evaluated.length;
+  const scores=evaluated.map(s=>gradeScore[s.eval.grade]);
+  const avg=scores.reduce((a,b)=>a+b,0)/total;
+  const overallGrade=gradeLabel[Math.round(avg)];
+  const overallColor=gradeColor(overallGrade);
+
+  const counts={S:0,A:0,B:0,C:0,D:0};
+  evaluated.forEach(s=>counts[s.eval.grade]++);
+
+  const best=evaluated.reduce((a,b)=>gradeScore[a.eval.grade]>=gradeScore[b.eval.grade]?a:b);
+  const worst=evaluated.reduce((a,b)=>gradeScore[a.eval.grade]<=gradeScore[b.eval.grade]?a:b);
+
+  const early=evaluated.slice(0,Math.min(7,total));
+  const mid=evaluated.slice(7,Math.min(20,total));
+  const late=evaluated.slice(20);
+  function avgScore(arr){return arr.length?arr.reduce((a,b)=>a+gradeScore[b.eval.grade],0)/arr.length:null;}
+  const earlyAvg=avgScore(early);
+  const midAvg=avgScore(mid);
+  const lateAvg=avgScore(late);
+
+  let tendencyComment='';
+  if(earlyAvg!==null&&lateAvg!==null){
+    if(lateAvg>earlyAvg+0.5) tendencyComment='終盤に向かって手が安定してきてる。成長を感じる一局だよ。';
+    else if(earlyAvg>lateAvg+0.5) tendencyComment='序盤は良かったけど終盤に崩れる傾向がある。終盤の読みを鍛えよう。';
+    else if(midAvg!==null&&midAvg<earlyAvg-0.3&&midAvg<lateAvg-0.3) tendencyComment='中盤で手が乱れやすいパターンが出てる。中盤の判断を意識してみよう。';
+    else tendencyComment='全体を通してムラが少ない安定した打ち方だったよ。';
   }
-  const msg = bc > wc ? "黒の勝ち！" : (wc > bc ? "白の勝ち！" : "引き分け");
-  document.getElementById('result-msg').textContent = `終局：${msg} (${bc}-${wc})`;
-  document.getElementById('turn-ind').textContent = "ゲーム終了";
-  renderBoard();
+
+  let warningComment='';
+  if(counts.D>=3) warningComment=`<br>⚠️ D判定が ${counts.D} 手あった。棋譜を巻き戻して打ち直してみよう。`;
+  else if(counts.S+counts.A>=Math.ceil(total*0.6)) warningComment=`<br>✨ A以上が ${counts.S+counts.A}/${total} 手。質の高い一局だよ！`;
+
+  const bestPos=best.move?`${COL[best.move[1]]}${best.move[0]+1}`:'?';
+  const worstPos=worst.move?`${COL[worst.move[1]]}${worst.move[0]+1}`:'?';
+
+  document.getElementById('eval-content').innerHTML=`
+    <div style="text-align:center;margin-bottom:8px">
+      <div style="font-size:.6rem;letter-spacing:.2em;color:rgba(200,168,75,.6);font-family:'Space Mono',monospace;margin-bottom:2px">FINAL SCORE</div>
+      <div class="eval-grade" style="color:${overallColor};font-size:3rem">${overallGrade}</div>
+      <div style="font-size:.72rem;opacity:.7">${total}手の平均</div>
+    </div>
+    <div style="display:flex;justify-content:center;gap:5px;margin-bottom:10px;flex-wrap:wrap">
+      ${['S','A','B','C','D'].map(g=>`
+        <div style="text-align:center;padding:3px 7px;border-radius:4px;background:rgba(0,0,0,.3);border:1px solid rgba(200,168,75,.15)">
+          <div style="font-size:.62rem;color:${gradeColor(g)};font-family:'Space Mono',monospace;font-weight:700">${g}</div>
+          <div style="font-size:.85rem;font-weight:700">${counts[g]}</div>
+        </div>`).join('')}
+    </div>
+    <div style="font-size:.75rem;line-height:1.9;color:rgba(245,240,232,.85)">
+      🏆 ベスト：<span style="color:var(--grade-s);font-weight:700">${bestPos}（${best.eval.grade}）</span><br>
+      💦 ワースト：<span style="color:var(--grade-d);font-weight:700">${worstPos}（${worst.eval.grade}）</span><br>
+      ${tendencyComment}${warningComment}
+    </div>
+  `;
 }
 
-// ===== 初期化・設定 =====
-function setMode(m) {
-  gameMode = m;
-  document.getElementById('m-ai').classList.toggle('active', m === 'ai');
-  document.getElementById('m-2p').classList.toggle('active', m === '2p');
+// ===== 初期化 =====
+function initBoard(){
+  board=Array.from({length:8},()=>Array(8).fill(EMPTY));
+  board[3][3]=WHITE; board[3][4]=BLACK;
+  board[4][3]=BLACK; board[4][4]=WHITE;
+  currentTurn=BLACK; gameOver=false;
+  history=[{board:copyBoard(board),turn:BLACK,move:null,eval:null}];
+  historyIdx=0;
+}
+
+function resetGame(){
+  initBoard();
+  document.getElementById('result-msg').textContent='';
+  document.getElementById('ai-msg').innerHTML='';
+  document.getElementById('eval-content').innerHTML='<span style="opacity:.5;font-size:.78rem">手を打つと評価が出るよ</span>';
+  renderBoard(); updateTurnInd(); renderHistory();
+}
+
+function setMode(m){
+  gameMode=m;
+  document.getElementById('m-ai').classList.toggle('active',m==='ai');
+  document.getElementById('m-2p').classList.toggle('active',m==='2p');
   resetGame();
 }
 
-function setLv(l) {
-  aiLevel = l;
-  ['easy', 'mid', 'hard'].forEach(id => {
-    document.getElementById('lv-' + id).classList.toggle('active', l === id);
-  });
-  resetGame();
+function setLv(lv){
+  aiLevel=lv;
+  ['easy','mid','hard'].forEach(l=>document.getElementById('lv-'+l).classList.toggle('active',l===lv));
 }
 
-function resetGame() {
-  board = Array.from({ length: 8 }, () => Array(8).fill(EMPTY));
-  board[3][3] = WHITE; board[3][4] = BLACK;
-  board[4][3] = BLACK; board[4][4] = WHITE;
-  currentTurn = BLACK;
-  gameOver = false;
-  history = [];
-  historyIdx = -1;
-  saveSnapshot(null, null);
-  document.getElementById('result-msg').textContent = '';
-  document.getElementById('eval-content').innerHTML = '手を打つと評価が出るよ';
-  renderBoard();
-  updateTurnInd();
-  renderHistory();
-}
-
-function gradeColor(g) {
-  const colors = { 'S': 'var(--grade-s)', 'A': 'var(--grade-a)', 'B': 'var(--grade-b)', 'C': 'var(--grade-c)', 'D': 'var(--grade-d)' };
-  return colors[g] || '#fff';
-}
-
-// 起動
 resetGame();
 </script>
+</body>
+</html>
