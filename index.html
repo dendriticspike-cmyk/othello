@@ -653,7 +653,90 @@ function handleClick(r,c){
 function nextTurn(movingTurn,move,ev){
   const opp=movingTurn===BLACK?WHITE:BLACK;
 
-  // 履歴保存（turnは次の手番）
-  if(getValidMoves(board,opp).length>0){
-    currentTurn=opp;
-  } else if(getValidMoves(board,m
+ // 履歴保存
+  saveSnapshot(move, ev);
+
+  if (getValidMoves(board, opp).length > 0) {
+    currentTurn = opp;
+  } else if (getValidMoves(board, movingTurn).length > 0) {
+    alert((opp === BLACK ? "黒" : "白") + "はパスです。");
+    currentTurn = movingTurn;
+  } else {
+    finishGame();
+    return;
+  }
+
+  renderBoard();
+  updateTurnInd();
+  renderHistory();
+  if (ev) showEval(ev);
+
+  // AIのターン
+  if (gameMode === 'ai' && currentTurn === WHITE && !gameOver) {
+    setTimeout(aiRoutine, 600);
+  }
+}
+
+function aiRoutine() {
+  const move = doAiBestMove();
+  if (move) {
+    const [r, c] = move;
+    applyMove(board, r, c, WHITE);
+    nextTurn(WHITE, [r, c], null);
+  }
+}
+
+function finishGame() {
+  gameOver = true;
+  let bc = 0, wc = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board[r][c] === BLACK) bc++; else if (board[r][c] === WHITE) wc++;
+    }
+  }
+  const msg = bc > wc ? "黒の勝ち！" : (wc > bc ? "白の勝ち！" : "引き分け");
+  document.getElementById('result-msg').textContent = `終局：${msg} (${bc}-${wc})`;
+  document.getElementById('turn-ind').textContent = "ゲーム終了";
+  renderBoard();
+}
+
+// ===== 初期化・設定 =====
+function setMode(m) {
+  gameMode = m;
+  document.getElementById('m-ai').classList.toggle('active', m === 'ai');
+  document.getElementById('m-2p').classList.toggle('active', m === '2p');
+  resetGame();
+}
+
+function setLv(l) {
+  aiLevel = l;
+  ['easy', 'mid', 'hard'].forEach(id => {
+    document.getElementById('lv-' + id).classList.toggle('active', l === id);
+  });
+  resetGame();
+}
+
+function resetGame() {
+  board = Array.from({ length: 8 }, () => Array(8).fill(EMPTY));
+  board[3][3] = WHITE; board[3][4] = BLACK;
+  board[4][3] = BLACK; board[4][4] = WHITE;
+  currentTurn = BLACK;
+  gameOver = false;
+  history = [];
+  historyIdx = -1;
+  saveSnapshot(null, null);
+  document.getElementById('result-msg').textContent = '';
+  document.getElementById('eval-content').innerHTML = '手を打つと評価が出るよ';
+  renderBoard();
+  updateTurnInd();
+  renderHistory();
+}
+
+function gradeColor(g) {
+  const colors = { 'S': 'var(--grade-s)', 'A': 'var(--grade-a)', 'B': 'var(--grade-b)', 'C': 'var(--grade-c)', 'D': 'var(--grade-d)' };
+  return colors[g] || '#fff';
+}
+
+// 起動
+resetGame();
+</script>
